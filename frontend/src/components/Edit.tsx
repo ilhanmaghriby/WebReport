@@ -35,6 +35,38 @@ interface PrasaranaItem {
   _id?: string;
 }
 
+interface ReportApiPrasaranaItem {
+  _id?: string;
+  prasarana?: string;
+  kodeBarang?: string;
+  lokasi?: string;
+  latitude?: number | string;
+  longitude?: number | string;
+  totalKerusakanDanKerugian?: number | string;
+  kerusakan?: {
+    berat?: boolean;
+    sedang?: boolean;
+    ringan?: boolean;
+  };
+  dataKerusakan?: {
+    berat?: number | string;
+    sedang?: number | string;
+    ringan?: number | string;
+  };
+  nilaiKerusakanKategori?: {
+    berat?: number | string;
+    sedang?: number | string;
+    ringan?: number | string;
+  };
+  luasRataRata?: number | string;
+  satuan?: string;
+  hargaSatuan?: number | string;
+  perkiraanKerusakan?: number | string;
+  perkiraanKerugian?: number | string;
+  keterangan?: string;
+  images?: (string | File)[];
+}
+
 interface InputFieldProps {
   label: string;
   name: string;
@@ -44,7 +76,62 @@ interface InputFieldProps {
   disabled?: boolean;
   readOnly?: boolean;
   placeholder?: string;
+  highlight?: boolean;
 }
+
+const initialPrasaranaState: PrasaranaItem = {
+  prasarana: "",
+  kodeBarang: "",
+  lokasi: "",
+  latitude: 0,
+  longitude: 0,
+  totalKerusakanDanKerugian: 0,
+  kerusakan: {
+    berat: false,
+    sedang: false,
+    ringan: false,
+  },
+  dataKerusakan: {
+    berat: 0,
+    sedang: 0,
+    ringan: 0,
+  },
+  nilaiKerusakanKategori: {
+    berat: 0,
+    sedang: 0,
+    ringan: 0,
+  },
+  luasRataRata: 0,
+  satuan: "",
+  hargaSatuan: 0,
+  perkiraanKerusakan: 0,
+  perkiraanKerugian: 0,
+  keterangan: "",
+  images: [],
+};
+
+const initialFormattedValues = {
+  dataBerat: "",
+  dataSedang: "",
+  dataRingan: "",
+  nilaiBerat: "",
+  nilaiSedang: "",
+  nilaiRingan: "",
+  perkiraanKerusakan: "",
+  perkiraanKerugian: "",
+  totalKerusakanDanKerugian: "",
+};
+
+const formatRupiah = (value: string): string => {
+  if (!value) return "Rp 0";
+  const numberString = value.replace(/[^,\d]/g, "");
+  const split = numberString.split(",");
+  const sisa = split[0].length % 3;
+  let rupiah = split[0].substr(0, sisa);
+  const ribuan = split[0].substr(sisa).match(/\d{3}/g);
+  if (ribuan) rupiah += (sisa ? "." : "") + ribuan.join(".");
+  return split[1] !== undefined ? `Rp ${rupiah},${split[1]}` : `Rp ${rupiah}`;
+};
 
 export default function Edit() {
   const { id } = useParams();
@@ -58,49 +145,14 @@ export default function Edit() {
     keterangan: "",
   });
 
+  const [isFetching, setIsFetching] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [currentPrasarana, setCurrentPrasarana] = useState<PrasaranaItem>({
-    prasarana: "",
-    kodeBarang: "",
-    lokasi: "",
-    latitude: 0,
-    longitude: 0,
-    totalKerusakanDanKerugian: 0,
-    kerusakan: {
-      berat: false,
-      sedang: false,
-      ringan: false,
-    },
-    dataKerusakan: {
-      berat: 0,
-      sedang: 0,
-      ringan: 0,
-    },
-    nilaiKerusakanKategori: {
-      berat: 0,
-      sedang: 0,
-      ringan: 0,
-    },
-    luasRataRata: 0,
-    satuan: "",
-    hargaSatuan: 0,
-    perkiraanKerusakan: 0,
-    perkiraanKerugian: 0,
-    keterangan: "",
-    images: [],
-  });
+  const [currentPrasarana, setCurrentPrasarana] = useState<PrasaranaItem>(
+    initialPrasaranaState
+  );
 
-  const [formattedValues, setFormattedValues] = useState({
-    dataBerat: "",
-    dataSedang: "",
-    dataRingan: "",
-    nilaiBerat: "",
-    nilaiSedang: "",
-    nilaiRingan: "",
-    perkiraanKerusakan: "",
-    perkiraanKerugian: "",
-    totalKerusakanDanKerugian: "",
-  });
+  const [formattedValues, setFormattedValues] = useState(initialFormattedValues);
 
   const [imagePreviews, setImagePreviews] = useState<
     { file: File | string; url: string }[]
@@ -136,6 +188,7 @@ export default function Edit() {
   useEffect(() => {
     const fetchData = async () => {
       try {
+        setIsFetching(true);
         const res = await fetch(
           `${import.meta.env.VITE_BACKEND_URL}/report/${id}`,
           {
@@ -149,60 +202,69 @@ export default function Edit() {
 
         const result = await res.json();
 
-        const prasaranaItems = (result.prasaranaItems || []).map(
-          (item: any) => {
-            // Konversi string ke number untuk semua field numerik
-            const convertToNumber = (value: any) =>
-              typeof value === "string" ? parseFloat(value) || 0 : value;
+        const convertToNumber = (value: number | string | undefined) =>
+          typeof value === "string" ? parseFloat(value) || 0 : value ?? 0;
 
-            return {
-              ...item,
-              latitude: convertToNumber(item.latitude),
-              longitude: convertToNumber(item.longitude),
-              totalKerusakanDanKerugian: convertToNumber(
-                item.totalKerusakanDanKerugian
-              ),
-              dataKerusakan: {
-                berat: convertToNumber(item.dataKerusakan?.berat || 0),
-                sedang: convertToNumber(item.dataKerusakan?.sedang || 0),
-                ringan: convertToNumber(item.dataKerusakan?.ringan || 0),
-              },
-              nilaiKerusakanKategori: {
-                berat: convertToNumber(item.nilaiKerusakanKategori?.berat || 0),
-                sedang: convertToNumber(
-                  item.nilaiKerusakanKategori?.sedang || 0
-                ),
-                ringan: convertToNumber(
-                  item.nilaiKerusakanKategori?.ringan || 0
-                ),
-              },
-              luasRataRata: convertToNumber(item.luasRataRata),
-              hargaSatuan: convertToNumber(item.hargaSatuan),
-              perkiraanKerusakan: convertToNumber(item.perkiraanKerusakan),
-              perkiraanKerugian: convertToNumber(item.perkiraanKerugian),
-              images: item.images || [],
-            };
-          }
-        );
+        const prasaranaItems: PrasaranaItem[] = (
+          (result.prasaranaItems || []) as ReportApiPrasaranaItem[]
+        ).map((item) => ({
+          _id: item._id,
+          prasarana: item.prasarana || "",
+          kodeBarang: item.kodeBarang || "",
+          lokasi: item.lokasi || "",
+          latitude: convertToNumber(item.latitude),
+          longitude: convertToNumber(item.longitude),
+          totalKerusakanDanKerugian: convertToNumber(
+            item.totalKerusakanDanKerugian
+          ),
+          kerusakan: {
+            berat: Boolean(item.kerusakan?.berat),
+            sedang: Boolean(item.kerusakan?.sedang),
+            ringan: Boolean(item.kerusakan?.ringan),
+          },
+          dataKerusakan: {
+            berat: convertToNumber(item.dataKerusakan?.berat || 0),
+            sedang: convertToNumber(item.dataKerusakan?.sedang || 0),
+            ringan: convertToNumber(item.dataKerusakan?.ringan || 0),
+          },
+          nilaiKerusakanKategori: {
+            berat: convertToNumber(item.nilaiKerusakanKategori?.berat || 0),
+            sedang: convertToNumber(item.nilaiKerusakanKategori?.sedang || 0),
+            ringan: convertToNumber(item.nilaiKerusakanKategori?.ringan || 0),
+          },
+          luasRataRata: convertToNumber(item.luasRataRata),
+          satuan: item.satuan || "",
+          hargaSatuan: convertToNumber(item.hargaSatuan),
+          perkiraanKerusakan: convertToNumber(item.perkiraanKerusakan),
+          perkiraanKerugian: convertToNumber(item.perkiraanKerugian),
+          keterangan: item.keterangan || "",
+          images: item.images || [],
+        }));
 
         setData({
-          title: result.title,
-          sektor: result.sektor,
-          subsektor: result.subsektor,
-          sarana: result.sarana,
+          title: result.title || "",
+          sektor: result.sektor || "",
+          subsektor: result.subsektor || "",
+          sarana: result.sarana || "",
           prasaranaItems,
           keterangan: result.keterangan || "",
         });
 
-        // Initialize image previews state
         const initialPreviewState: Record<number, boolean> = {};
-        prasaranaItems.forEach((_: any, index: number) => {
+        prasaranaItems.forEach((_, index: number) => {
           initialPreviewState[index] = false;
         });
         setShowImagePreviews(initialPreviewState);
       } catch (error) {
         console.error("Gagal mengambil data:", error);
-        Swal.fire("Gagal!", "Tidak dapat mengambil data.", "error");
+        Swal.fire({
+          title: "Gagal!",
+          text: "Tidak dapat mengambil data.",
+          icon: "error",
+          confirmButtonColor: "#F15A24",
+        });
+      } finally {
+        setIsFetching(false);
       }
     };
     fetchData();
@@ -228,7 +290,6 @@ export default function Edit() {
   }, [data.sarana, currentPrasarana.prasarana]);
 
   useEffect(() => {
-    // Calculate perkiraan kerusakan automatically
     const perkiraanKerusakan =
       currentPrasarana.nilaiKerusakanKategori.berat +
       currentPrasarana.nilaiKerusakanKategori.sedang +
@@ -258,48 +319,8 @@ export default function Edit() {
   ]);
 
   const resetCurrentPrasarana = () => {
-    setCurrentPrasarana({
-      prasarana: "",
-      kodeBarang: "",
-      lokasi: "",
-      latitude: 0,
-      longitude: 0,
-      totalKerusakanDanKerugian: 0,
-      kerusakan: {
-        berat: false,
-        sedang: false,
-        ringan: false,
-      },
-      dataKerusakan: {
-        berat: 0,
-        sedang: 0,
-        ringan: 0,
-      },
-      nilaiKerusakanKategori: {
-        berat: 0,
-        sedang: 0,
-        ringan: 0,
-      },
-      luasRataRata: 0,
-      satuan: "",
-      hargaSatuan: 0,
-      perkiraanKerusakan: 0,
-      perkiraanKerugian: 0,
-      keterangan: "",
-      images: [],
-    });
-
-    setFormattedValues({
-      dataBerat: "",
-      dataSedang: "",
-      dataRingan: "",
-      nilaiBerat: "",
-      nilaiSedang: "",
-      nilaiRingan: "",
-      perkiraanKerusakan: "",
-      perkiraanKerugian: "",
-      totalKerusakanDanKerugian: "",
-    });
+    setCurrentPrasarana(initialPrasaranaState);
+    setFormattedValues(initialFormattedValues);
   };
 
   const updateFormattedValues = (item: PrasaranaItem) => {
@@ -320,7 +341,12 @@ export default function Edit() {
 
   const addOrUpdatePrasarana = () => {
     if (!currentPrasarana.prasarana) {
-      Swal.fire("Peringatan", "Prasarana harus diisi", "warning");
+      Swal.fire({
+        title: "Peringatan",
+        text: "Prasarana harus diisi",
+        icon: "warning",
+        confirmButtonColor: "#F15A24",
+      });
       return;
     }
 
@@ -333,7 +359,6 @@ export default function Edit() {
     };
 
     if (editingIndex !== null && editingIndex < data.prasaranaItems.length) {
-      // Update existing item
       setData((prev) => ({
         ...prev,
         prasaranaItems: prev.prasaranaItems.map((item, index) =>
@@ -341,7 +366,6 @@ export default function Edit() {
         ),
       }));
     } else {
-      // Add new item
       setData((prev) => ({
         ...prev,
         prasaranaItems: [...prev.prasaranaItems, prasaranaWithTotal],
@@ -359,8 +383,8 @@ export default function Edit() {
       text: "Data prasarana akan dihapus permanen!",
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: "#3085d6",
-      cancelButtonColor: "#d33",
+      confirmButtonColor: "#F15A24",
+      cancelButtonColor: "#6B7280",
       confirmButtonText: "Ya, hapus!",
       cancelButtonText: "Batal",
     }).then((result) => {
@@ -370,11 +394,9 @@ export default function Edit() {
           prasaranaItems: prev.prasaranaItems.filter((_, i) => i !== index),
         }));
 
-        // Update showImagePreviews state
         setShowImagePreviews((prev) => {
           const newState = { ...prev };
           delete newState[index];
-          // Reindex remaining items
           const updatedState: Record<number, boolean> = {};
           Object.keys(newState).forEach((key, i) => {
             updatedState[i] = newState[Number(key)];
@@ -389,7 +411,12 @@ export default function Edit() {
           setEditingIndex(editingIndex - 1);
         }
 
-        Swal.fire("Dihapus!", "Data prasarana telah dihapus.", "success");
+        Swal.fire({
+          title: "Dihapus!",
+          text: "Data prasarana telah dihapus.",
+          icon: "success",
+          confirmButtonColor: "#F15A24",
+        });
       }
     });
   };
@@ -407,16 +434,13 @@ export default function Edit() {
     setEditingIndex(index);
     updateFormattedValues(itemToEdit);
 
-    // Create previews for the item being edited
     const previews = itemToEdit.images.map((img) => {
       if (typeof img === "string") {
-        // Jika gambar sudah ada (string path)
         return {
           file: img,
           url: `${import.meta.env.VITE_BACKEND_URL}/${img.replace(/\\/g, "/")}`,
         };
       } else {
-        // Jika gambar baru (File object)
         return {
           file: img,
           url: URL.createObjectURL(img),
@@ -443,11 +467,12 @@ export default function Edit() {
       data.prasaranaItems.length === 0;
 
     if (isEmpty) {
-      Swal.fire(
-        "Gagal",
-        "Semua field wajib diisi dan minimal 1 prasarana ditambahkan.",
-        "error"
-      );
+      Swal.fire({
+        title: "Gagal",
+        text: "Semua field wajib diisi dan minimal 1 prasarana ditambahkan.",
+        icon: "error",
+        confirmButtonColor: "#F15A24",
+      });
       return;
     }
 
@@ -460,7 +485,6 @@ export default function Edit() {
 
     formData.append("prasaranaItems", JSON.stringify(data.prasaranaItems));
 
-    // Tambahkan gambar baru ke FormData
     data.prasaranaItems.forEach((item, index) => {
       item.images.forEach((img, i) => {
         if (img instanceof File) {
@@ -470,6 +494,7 @@ export default function Edit() {
     });
 
     try {
+      setIsSubmitting(true);
       const res = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/report/${id}`,
         {
@@ -486,14 +511,24 @@ export default function Edit() {
         throw new Error(errorData.message || "Gagal mengupdate data");
       }
 
-      Swal.fire("Berhasil!", "Data berhasil diupdate.", "success").then(() =>
-        navigate("/dashboard")
-      );
+      Swal.fire({
+        title: "Berhasil!",
+        text: "Data berhasil diupdate.",
+        icon: "success",
+        confirmButtonColor: "#F15A24",
+      }).then(() => navigate("/dashboard"));
     } catch (err) {
       console.error("Error:", err);
       const errorMessage =
         err instanceof Error ? err.message : "Gagal mengupdate data.";
-      Swal.fire("Gagal!", errorMessage, "error");
+      Swal.fire({
+        title: "Gagal!",
+        text: errorMessage,
+        icon: "error",
+        confirmButtonColor: "#F15A24",
+      });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -550,7 +585,7 @@ export default function Edit() {
 
     if (["dataBerat", "dataSedang", "dataRingan"].includes(name)) {
       const kategori = name.replace("data", "").toLowerCase();
-      const numericValue = Number(value); // tidak diformat ke rupiah
+      const numericValue = Number(value);
 
       setCurrentPrasarana((prev) => ({
         ...prev,
@@ -597,6 +632,7 @@ export default function Edit() {
         icon: "error",
         title: "Ukuran gambar terlalu besar",
         text: "Beberapa gambar melebihi batas 1MB dan tidak diunggah.",
+        confirmButtonColor: "#F15A24",
       });
     }
 
@@ -605,7 +641,6 @@ export default function Edit() {
       images: [...prev.images, ...validFiles],
     }));
 
-    // Add new previews
     const newPreviews = validFiles.map((file) => ({
       file,
       url: URL.createObjectURL(file),
@@ -649,549 +684,747 @@ export default function Edit() {
     return [];
   };
 
-  const formatRupiah = (value: string): string => {
-    if (!value) return "Rp 0";
-    const numberString = value.replace(/[^,\d]/g, "");
-    const split = numberString.split(",");
-    let sisa = split[0].length % 3;
-    let rupiah = split[0].substr(0, sisa);
-    const ribuan = split[0].substr(sisa).match(/\d{3}/g);
-    if (ribuan) rupiah += (sisa ? "." : "") + ribuan.join(".");
-    return split[1] !== undefined ? `Rp ${rupiah},${split[1]}` : `Rp ${rupiah}`;
-  };
+  const severityConfig = [
+    {
+      key: "berat" as const,
+      label: "Berat",
+      activeClasses: "bg-red-50 border-red-300 text-red-700 ring-1 ring-red-200",
+      dotClass: "bg-red-500",
+    },
+    {
+      key: "sedang" as const,
+      label: "Sedang",
+      activeClasses:
+        "bg-amber-50 border-amber-300 text-amber-700 ring-1 ring-amber-200",
+      dotClass: "bg-amber-500",
+    },
+    {
+      key: "ringan" as const,
+      label: "Ringan",
+      activeClasses:
+        "bg-emerald-50 border-emerald-300 text-emerald-700 ring-1 ring-emerald-200",
+      dotClass: "bg-emerald-500",
+    },
+  ];
+
+  const selectClass =
+    "w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#F15A24] focus:border-transparent transition-all disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed";
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="max-w-4xl mx-auto p-6 bg-white rounded-lg shadow-sm"
-    >
-      {/* Report Detail Section */}
-      <div className="mb-10">
-        <SectionHeader title="Report Detail" />
-        <div className="ml-8 space-y-4">
-          <InputField
-            label="Judul Laporan"
-            name="title"
-            value={data.title}
-            onChange={handleChange}
-            placeholder="Masukkan judul laporan"
-          />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Sektor Dropdown */}
-            <div className="mb-4">
-              <label
-                htmlFor="sektor"
-                className="block text-sm font-medium text-gray-700 mb-2"
+    <div className="min-h-screen bg-gradient-to-br from-[#FFF4E6] via-[#F8FAFC] to-[#EEF2F7] py-8 px-4 sm:px-6">
+      <div className="max-w-5xl mx-auto">
+        {/* Top Page Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+          <div className="flex items-start gap-3.5">
+            <Link
+              to="/dashboard"
+              aria-label="Kembali ke Dashboard"
+              className="mt-0.5 h-10 w-10 rounded-xl bg-white border border-gray-200 text-gray-600 hover:text-[#F15A24] hover:border-orange-200 flex items-center justify-center shadow-sm transition-colors shrink-0"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
               >
-                Sektor
-              </label>
-              <select
-                id="sektor"
-                name="sektor"
-                value={data.sektor}
-                onChange={(e) =>
-                  setData((prev) => ({ ...prev, sektor: e.target.value }))
-                }
-                className="w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-              >
-                <option value="">-- Pilih Sektor --</option>
-                <option value="PERMUKIMAN">PERMUKIMAN</option>
-                <option value="INFRASTRUKTUR">INFRASTRUKTUR</option>
-                <option value="EKONOMI PRODUKTIF">EKONOMI PRODUKTIF</option>
-                <option value="SOSIAL">SOSIAL</option>
-                <option value="LINTAS SEKTOR">LINTAS SEKTOR</option>
-              </select>
-            </div>
-
-            {/* Sub Sektor Dropdown */}
-            <div className="mb-4">
-              <label
-                htmlFor="subsektor"
-                className="block text-sm font-medium text-gray-700 mb-2"
-              >
-                Sub Sektor
-              </label>
-              <select
-                id="subsektor"
-                name="subsektor"
-                value={data.subsektor}
-                onChange={(e) => {
-                  setData((prev) => ({
-                    ...prev,
-                    subsektor: e.target.value,
-                    sarana: "",
-                    prasaranaItems: [],
-                  }));
-                  resetCurrentPrasarana();
-                  setEditingIndex(null);
-                }}
-                className="w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                disabled={!data.sektor}
-              >
-                <option value="">-- Pilih Sub Sektor --</option>
-                {(subsektorOptions[data.sektor] || []).map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M15 19l-7-7 7-7"
+                />
+              </svg>
+            </Link>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
+                  Revisi Laporan Kerusakan
+                </h1>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 border border-blue-200">
+                  Mode Revisi
+                </span>
+              </div>
+              <p className="text-sm text-gray-500 mt-1">
+                Perbarui informasi laporan, edit data prasarana, serta lengkapi
+                dokumentasi foto
+              </p>
             </div>
           </div>
 
-          {/* Sarana Section */}
-          {getSaranaOptions().length > 0 ? (
-            <div className="mb-4">
-              <label
-                htmlFor="sarana"
-                className="block text-sm font-medium text-gray-700 mb-2"
-              >
-                Sarana
-              </label>
-              <select
-                id="sarana"
-                name="sarana"
-                value={data.sarana}
-                onChange={(e) => {
-                  setData((prev) => ({
-                    ...prev,
-                    sarana: e.target.value,
-                    prasaranaItems: [],
-                  }));
-                  resetCurrentPrasarana();
-                  setEditingIndex(null);
-                }}
-                className="w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-              >
-                <option value="">-- Pilih Sarana --</option>
-                {getSaranaOptions().map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <InputField
-              label="Sarana"
-              name="sarana"
-              value={data.sarana}
-              onChange={handleChange}
-              placeholder="Masukkan nama sarana"
-            />
-          )}
-
-          {/* Prasarana List Section */}
-          <div className="mt-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-medium text-gray-800">
-                Daftar Prasarana
-              </h3>
-              {editingIndex === null && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetCurrentPrasarana();
-                    setEditingIndex(data.prasaranaItems.length); // Gunakan length sebagai index baru
-                  }}
-                  className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  + Tambah Prasarana Baru
-                </button>
-              )}
-            </div>
-
-            {data.prasaranaItems.length > 0 ? (
-              <div className="space-y-4">
-                {data.prasaranaItems.map((item, index) => (
-                  <div
-                    key={index}
-                    className={`border p-4 rounded-lg relative ${
-                      editingIndex === index
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-gray-200 bg-white"
-                    }`}
-                  >
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">
-                          Prasarana
-                        </label>
-                        <div className="p-2 bg-gray-50 rounded text-sm">
-                          {item.prasarana}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">
-                          Kode Barang
-                        </label>
-                        <div className="p-2 bg-gray-50 rounded text-sm">
-                          {item.kodeBarang}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">
-                          Lokasi
-                        </label>
-                        <div className="p-2 bg-gray-50 rounded text-sm">
-                          {item.lokasi}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">
-                          Total Kerusakan & Kerugian
-                        </label>
-                        <div className="p-2 bg-gray-50 rounded text-sm">
-                          {formatRupiah(
-                            item.totalKerusakanDanKerugian.toString()
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Toggle Image Previews Button */}
-                    {item.images.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => toggleImagePreviews(index)}
-                        className="mt-2 text-sm text-blue-600 hover:text-blue-800"
-                      >
-                        {showImagePreviews[index]
-                          ? "Sembunyikan Gambar"
-                          : "Tampilkan Gambar"}
-                      </button>
-                    )}
-
-                    {/* Image Previews (only shown when toggled) */}
-                    {showImagePreviews[index] && item.images.length > 0 && (
-                      <div className="mt-4">
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                          {item.images.map((img, idx) => (
-                            <div key={idx} className="relative">
-                              <img
-                                src={
-                                  typeof img === "string"
-                                    ? `${
-                                        import.meta.env.VITE_BACKEND_URL
-                                      }/${img.replace(/\\/g, "/")}`
-                                    : URL.createObjectURL(img)
-                                }
-                                alt={`preview-${idx}`}
-                                className="w-full h-20 object-cover rounded"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {editingIndex !== index && (
-                      <div className="flex justify-end space-x-2 mt-3">
-                        <button
-                          type="button"
-                          onClick={() => editPrasarana(index)}
-                          className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removePrasarana(index)}
-                          className="px-3 py-1 text-sm bg-red-500 text-white rounded hover:bg-red-600"
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-8 text-gray-500">
-                Belum ada prasarana yang ditambahkan
-              </div>
-            )}
+          <div className="inline-flex items-center gap-2 self-start sm:self-auto px-3.5 py-2 rounded-xl bg-white border border-orange-200/80 shadow-sm text-xs sm:text-sm font-semibold text-gray-700">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#F15A24]" />
+            <span>{data.prasaranaItems.length} Item Prasarana</span>
           </div>
+        </div>
 
-          {/* Edit/Create Prasarana Form */}
-          {editingIndex !== null && (
-            <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 mt-6">
-              <h3 className="text-lg font-medium text-gray-800 mb-4">
-                {editingIndex >= data.prasaranaItems.length
-                  ? "Tambah Prasarana Baru"
-                  : `Edit Prasarana ${editingIndex + 1}`}
-              </h3>
+        {isFetching ? (
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-16 flex flex-col items-center justify-center gap-3">
+            <div className="inline-block h-10 w-10 animate-spin rounded-full border-4 border-solid border-[#F15A24] border-r-transparent" />
+            <span className="text-sm font-medium text-gray-500">
+              Memuat data laporan untuk direvisi...
+            </span>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Card 1: Detail Laporan */}
+            <section className="bg-white rounded-2xl shadow-sm border border-gray-200/90 overflow-hidden">
+              <SectionHeader
+                step={1}
+                title="Detail Laporan"
+                subtitle="Periksa dan perbarui judul serta klasifikasi sektor, sub sektor, dan sarana"
+              />
 
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Prasarana
-                  </label>
-                  {(data.sektor === "INFRASTRUKTUR" &&
-                    (data.subsektor === "Energi" ||
-                      data.subsektor === "Air dan Sanitasi")) ||
-                  (data.sektor === "EKONOMI PRODUKTIF" &&
-                    (data.sarana === "Pertanian" ||
-                      data.sarana === "Peternakan")) ||
-                  getPrasaranaOptions().length === 0 ? (
-                    <input
-                      type="text"
-                      value={currentPrasarana.prasarana}
-                      onChange={(e) =>
-                        setCurrentPrasarana((prev) => ({
-                          ...prev,
-                          prasarana: e.target.value,
-                        }))
-                      }
-                      placeholder="Masukkan nama prasarana"
-                      className="w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                    />
-                  ) : (
-                    <select
-                      value={currentPrasarana.prasarana}
-                      onChange={(e) =>
-                        setCurrentPrasarana((prev) => ({
-                          ...prev,
-                          prasarana: e.target.value,
-                        }))
-                      }
-                      className="w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+              <div className="p-5 sm:p-6 space-y-5">
+                <InputField
+                  label="Judul Laporan"
+                  name="title"
+                  value={data.title}
+                  onChange={handleChange}
+                  placeholder="Masukkan judul laporan"
+                />
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                  {/* Sektor Dropdown */}
+                  <div>
+                    <label
+                      htmlFor="sektor"
+                      className="block text-sm font-semibold text-gray-700 mb-1.5"
                     >
-                      <option value="">-- Pilih Prasarana --</option>
-                      {data.sarana === "Transportasi Darat"
-                        ? [...dataJalan]
-                            .sort((a, b) => a.judul.localeCompare(b.judul))
-                            .map((item) => (
-                              <option key={item.kode} value={item.judul}>
-                                {item.judul}
-                              </option>
-                            ))
-                        : getPrasaranaOptions().map((option) => (
+                      Sektor
+                    </label>
+                    <select
+                      id="sektor"
+                      name="sektor"
+                      value={data.sektor}
+                      onChange={(e) =>
+                        setData((prev) => ({ ...prev, sektor: e.target.value }))
+                      }
+                      className={selectClass}
+                    >
+                      <option value="">-- Pilih Sektor --</option>
+                      <option value="PERMUKIMAN">PERMUKIMAN</option>
+                      <option value="INFRASTRUKTUR">INFRASTRUKTUR</option>
+                      <option value="EKONOMI PRODUKTIF">
+                        EKONOMI PRODUKTIF
+                      </option>
+                      <option value="SOSIAL">SOSIAL</option>
+                      <option value="LINTAS SEKTOR">LINTAS SEKTOR</option>
+                    </select>
+                  </div>
+
+                  {/* Sub Sektor Dropdown */}
+                  <div>
+                    <label
+                      htmlFor="subsektor"
+                      className="block text-sm font-semibold text-gray-700 mb-1.5"
+                    >
+                      Sub Sektor
+                    </label>
+                    <select
+                      id="subsektor"
+                      name="subsektor"
+                      value={data.subsektor}
+                      onChange={(e) => {
+                        setData((prev) => ({
+                          ...prev,
+                          subsektor: e.target.value,
+                          sarana: "",
+                          prasaranaItems: [],
+                        }));
+                        resetCurrentPrasarana();
+                        setEditingIndex(null);
+                      }}
+                      className={selectClass}
+                      disabled={!data.sektor}
+                    >
+                      <option value="">-- Pilih Sub Sektor --</option>
+                      {(subsektorOptions[data.sektor] || []).map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Sarana Section */}
+                  <div>
+                    {getSaranaOptions().length > 0 ? (
+                      <div>
+                        <label
+                          htmlFor="sarana"
+                          className="block text-sm font-semibold text-gray-700 mb-1.5"
+                        >
+                          Sarana
+                        </label>
+                        <select
+                          id="sarana"
+                          name="sarana"
+                          value={data.sarana}
+                          onChange={(e) => {
+                            setData((prev) => ({
+                              ...prev,
+                              sarana: e.target.value,
+                              prasaranaItems: [],
+                            }));
+                            resetCurrentPrasarana();
+                            setEditingIndex(null);
+                          }}
+                          className={selectClass}
+                        >
+                          <option value="">-- Pilih Sarana --</option>
+                          {getSaranaOptions().map((option) => (
                             <option key={option} value={option}>
                               {option}
                             </option>
                           ))}
-                    </select>
-                  )}
+                        </select>
+                      </div>
+                    ) : (
+                      <InputField
+                        label="Sarana"
+                        name="sarana"
+                        value={data.sarana}
+                        onChange={handleChange}
+                        placeholder="Masukkan nama sarana"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Card 2: Daftar Prasarana */}
+            <section className="bg-white rounded-2xl shadow-sm border border-gray-200/90 overflow-hidden">
+              <div className="px-5 sm:px-6 py-4 border-b border-gray-100 bg-gray-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-lg bg-[#F15A24] text-white text-sm font-bold flex items-center justify-center shrink-0 shadow-sm">
+                    2
+                  </div>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900">
+                      Daftar Prasarana ({data.prasaranaItems.length})
+                    </h2>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Klik Edit untuk merevisi item prasarana atau tambahkan
+                      item baru
+                    </p>
+                  </div>
                 </div>
 
-                {data.sarana === "Transportasi Darat" &&
-                  currentPrasarana.prasarana && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Kode Barang
-                        </label>
+                {editingIndex === null && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetCurrentPrasarana();
+                      setImagePreviews([]);
+                      setEditingIndex(data.prasaranaItems.length);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#2C2F4A] hover:bg-[#1f2238] text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="h-4 w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 4v16m8-8H4"
+                      />
+                    </svg>
+                    Tambah Prasarana Baru
+                  </button>
+                )}
+              </div>
+
+              <div className="p-5 sm:p-6">
+                {data.prasaranaItems.length > 0 ? (
+                  <div className="space-y-4">
+                    {data.prasaranaItems.map((item, index) => {
+                      const isBeingEdited = editingIndex === index;
+                      return (
+                        <div
+                          key={index}
+                          className={`border p-4 rounded-xl transition-all ${
+                            isBeingEdited
+                              ? "border-blue-400 bg-blue-50/50 ring-1 ring-blue-200"
+                              : "border-gray-200 bg-gray-50/50 hover:border-orange-200"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="h-6 w-6 rounded-full bg-orange-100 text-[#F15A24] text-xs font-bold flex items-center justify-center shrink-0">
+                                {index + 1}
+                              </span>
+                              <h3 className="font-bold text-gray-900 text-sm sm:text-base truncate">
+                                {item.prasarana}
+                              </h3>
+                              {isBeingEdited && (
+                                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700">
+                                  Sedang Diedit
+                                </span>
+                              )}
+                            </div>
+
+                            {!isBeingEdited && (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => editPrasarana(index)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
+                                >
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    className="h-3.5 w-3.5"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                  >
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      strokeWidth={2}
+                                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                    />
+                                  </svg>
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removePrasarana(index)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-600 hover:text-white transition-colors"
+                                >
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    className="h-3.5 w-3.5"
+                                    viewBox="0 0 20 20"
+                                    fill="currentColor"
+                                  >
+                                    <path
+                                      fillRule="evenodd"
+                                      d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+                                      clipRule="evenodd"
+                                    />
+                                  </svg>
+                                  Hapus
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs sm:text-sm">
+                            <div className="bg-white p-2.5 rounded-lg border border-gray-100">
+                              <span className="block text-[11px] font-medium uppercase tracking-wider text-gray-400">
+                                Kode Barang
+                              </span>
+                              <span className="font-semibold text-gray-800">
+                                {item.kodeBarang || "-"}
+                              </span>
+                            </div>
+                            <div className="bg-white p-2.5 rounded-lg border border-gray-100">
+                              <span className="block text-[11px] font-medium uppercase tracking-wider text-gray-400">
+                                Lokasi
+                              </span>
+                              <span className="font-medium text-gray-800">
+                                {item.lokasi || "-"}
+                              </span>
+                            </div>
+                            <div className="bg-white p-2.5 rounded-lg border border-gray-100">
+                              <span className="block text-[11px] font-medium uppercase tracking-wider text-gray-400">
+                                Dokumentasi
+                              </span>
+                              <span className="font-medium text-gray-700">
+                                {item.images.length} foto tersimpan
+                              </span>
+                            </div>
+                            <div className="bg-orange-50/70 p-2.5 rounded-lg border border-orange-100">
+                              <span className="block text-[11px] font-medium uppercase tracking-wider text-[#F15A24]">
+                                Total Kerusakan & Kerugian
+                              </span>
+                              <span className="font-bold text-gray-900">
+                                {formatRupiah(
+                                  item.totalKerusakanDanKerugian.toString()
+                                )}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Toggle Image Previews Button */}
+                          {item.images.length > 0 && (
+                            <div className="mt-3">
+                              <button
+                                type="button"
+                                onClick={() => toggleImagePreviews(index)}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800"
+                              >
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  className="h-4 w-4"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                                  />
+                                </svg>
+                                {showImagePreviews[index]
+                                  ? "Sembunyikan Gambar"
+                                  : `Tampilkan Gambar (${item.images.length})`}
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Image Previews */}
+                          {showImagePreviews[index] && item.images.length > 0 && (
+                            <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                              {item.images.map((img, idx) => (
+                                <div
+                                  key={idx}
+                                  className="rounded-xl overflow-hidden border border-gray-200 bg-gray-100"
+                                >
+                                  <img
+                                    src={
+                                      typeof img === "string"
+                                        ? `${
+                                            import.meta.env.VITE_BACKEND_URL
+                                          }/${img.replace(/\\/g, "/")}`
+                                        : URL.createObjectURL(img)
+                                    }
+                                    alt={`preview-${idx}`}
+                                    className="w-full h-24 object-cover"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-10 text-sm text-gray-500 border border-dashed border-gray-300 rounded-xl bg-gray-50/50">
+                    Belum ada prasarana yang ditambahkan. Klik{" "}
+                    <span className="font-semibold text-gray-700">
+                      Tambah Prasarana Baru
+                    </span>{" "}
+                    untuk menambahkan item.
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Card 3: Edit/Create Prasarana Form */}
+            {editingIndex !== null && (
+              <section className="bg-white rounded-2xl shadow-md border-2 border-orange-200 overflow-hidden">
+                <SectionHeader
+                  step={3}
+                  title={
+                    editingIndex >= data.prasaranaItems.length
+                      ? "Tambah Prasarana Baru"
+                      : `Edit Prasarana #${editingIndex + 1}`
+                  }
+                  subtitle="Perbarui rincian item prasarana, nilai kerusakan, dan foto dokumentasi"
+                />
+
+                <div className="p-5 sm:p-6 space-y-6">
+                  {/* Identitas & Lokasi */}
+                  <div className="bg-gray-50/70 rounded-xl border border-gray-200/80 p-4 sm:p-5 space-y-4">
+                    <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
+                      Identitas & Lokasi Barang
+                    </h3>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+                        Prasarana
+                      </label>
+                      {(data.sektor === "INFRASTRUKTUR" &&
+                        (data.subsektor === "Energi" ||
+                          data.subsektor === "Air dan Sanitasi")) ||
+                      (data.sektor === "EKONOMI PRODUKTIF" &&
+                        (data.sarana === "Pertanian" ||
+                          data.sarana === "Peternakan")) ||
+                      getPrasaranaOptions().length === 0 ? (
                         <input
                           type="text"
-                          readOnly
-                          value={currentPrasarana.kodeBarang}
-                          className="w-full border border-gray-300 rounded-md px-4 py-2 bg-gray-100 text-gray-600"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Pilih Lokasi Barang
-                        </label>
-                        <select
-                          value={currentPrasarana.lokasi}
+                          value={currentPrasarana.prasarana}
                           onChange={(e) =>
                             setCurrentPrasarana((prev) => ({
                               ...prev,
-                              lokasi: e.target.value,
+                              prasarana: e.target.value,
                             }))
                           }
-                          className="w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                          placeholder="Masukkan nama prasarana"
+                          className={selectClass}
+                        />
+                      ) : (
+                        <select
+                          value={currentPrasarana.prasarana}
+                          onChange={(e) =>
+                            setCurrentPrasarana((prev) => ({
+                              ...prev,
+                              prasarana: e.target.value,
+                            }))
+                          }
+                          className={selectClass}
                         >
-                          <option value="">-- Pilih Lokasi --</option>
-                          {(() => {
-                            const lokasiList =
-                              dataJalan.find(
-                                (item) =>
-                                  item.judul === currentPrasarana.prasarana
-                              )?.lokasiBarang || [];
-
-                            return lokasiList
-                              .slice()
-                              .sort((a, b) => a.localeCompare(b))
-                              .map((lokasiBarang, idx) => (
-                                <option key={idx} value={lokasiBarang}>
-                                  {lokasiBarang}
+                          <option value="">-- Pilih Prasarana --</option>
+                          {data.sarana === "Transportasi Darat"
+                            ? [...dataJalan]
+                                .sort((a, b) => a.judul.localeCompare(b.judul))
+                                .map((item) => (
+                                  <option key={item.kode} value={item.judul}>
+                                    {item.judul}
+                                  </option>
+                                ))
+                            : getPrasaranaOptions().map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
                                 </option>
-                              ));
-                          })()}
+                              ))}
                         </select>
-                      </div>
+                      )}
                     </div>
-                  )}
 
-                {data.sarana && data.sarana !== "Transportasi Darat" && (
-                  <InputField
-                    label="Lokasi"
-                    name="prasarana.lokasi"
-                    value={currentPrasarana.lokasi}
-                    onChange={handleChange}
-                    placeholder="Masukkan lokasi barang"
-                  />
-                )}
+                    {data.sarana === "Transportasi Darat" &&
+                      currentPrasarana.prasarana && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+                              Kode Barang
+                            </label>
+                            <input
+                              type="text"
+                              readOnly
+                              value={currentPrasarana.kodeBarang}
+                              className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm bg-gray-100 text-gray-600 cursor-not-allowed"
+                            />
+                          </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <InputField
-                    label="Latitude"
-                    name="prasarana.latitude"
-                    type="number"
-                    value={currentPrasarana.latitude}
-                    onChange={handleChange}
-                  />
+                          <div>
+                            <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+                              Pilih Lokasi Barang
+                            </label>
+                            <select
+                              value={currentPrasarana.lokasi}
+                              onChange={(e) =>
+                                setCurrentPrasarana((prev) => ({
+                                  ...prev,
+                                  lokasi: e.target.value,
+                                }))
+                              }
+                              className={selectClass}
+                            >
+                              <option value="">-- Pilih Lokasi --</option>
+                              {(() => {
+                                const lokasiList =
+                                  dataJalan.find(
+                                    (item) =>
+                                      item.judul === currentPrasarana.prasarana
+                                  )?.lokasiBarang || [];
 
-                  <InputField
-                    label="Longitude"
-                    name="prasarana.longitude"
-                    type="number"
-                    value={currentPrasarana.longitude}
-                    onChange={handleChange}
-                  />
-                </div>
+                                return lokasiList
+                                  .slice()
+                                  .sort((a, b) => a.localeCompare(b))
+                                  .map((lokasiBarang, idx) => (
+                                    <option key={idx} value={lokasiBarang}>
+                                      {lokasiBarang}
+                                    </option>
+                                  ));
+                              })()}
+                            </select>
+                          </div>
+                        </div>
+                      )}
 
-                {/* Data Kerusakan for Current Prasarana */}
-                <div className="mt-6">
-                  <h4 className="text-md font-medium text-gray-700 mb-3">
-                    Data Kerusakan
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="mb-4">
-                      <div className="mb-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                    {data.sarana && data.sarana !== "Transportasi Darat" && (
+                      <InputField
+                        label="Lokasi"
+                        name="prasarana.lokasi"
+                        value={currentPrasarana.lokasi}
+                        onChange={handleChange}
+                        placeholder="Masukkan lokasi barang"
+                      />
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <InputField
+                        label="Latitude"
+                        name="prasarana.latitude"
+                        type="number"
+                        value={currentPrasarana.latitude}
+                        onChange={handleChange}
+                      />
+
+                      <InputField
+                        label="Longitude"
+                        name="prasarana.longitude"
+                        type="number"
+                        value={currentPrasarana.longitude}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Data Kerusakan */}
+                  <div className="bg-gray-50/70 rounded-xl border border-gray-200/80 p-4 sm:p-5 space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
+                        Data Kerusakan
+                      </h3>
+                      <span className="text-xs text-gray-500">
+                        Pilih tingkat kerusakan untuk memperbarui nilai
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                      <div className="md:col-span-2">
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">
                           Tingkat Kerusakan
                         </label>
-                        <div className="flex flex-wrap gap-4">
-                          {["berat", "sedang", "ringan"].map((level) => (
-                            <label
-                              key={level}
-                              className="inline-flex items-center px-4 py-2 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 cursor-pointer transition-colors"
-                            >
-                              <input
-                                type="checkbox"
-                                name={level}
-                                checked={
-                                  currentPrasarana.kerusakan[
-                                    level as keyof typeof currentPrasarana.kerusakan
-                                  ]
-                                }
-                                onChange={handleChange}
-                                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                              />
-                              <span className="ml-2 text-sm font-medium text-gray-700 capitalize">
-                                {level}
-                              </span>
-                            </label>
-                          ))}
+                        <div className="grid grid-cols-3 gap-2.5">
+                          {severityConfig.map((level) => {
+                            const isChecked =
+                              currentPrasarana.kerusakan[level.key];
+                            return (
+                              <label
+                                key={level.key}
+                                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-sm font-semibold cursor-pointer transition-all ${
+                                  isChecked
+                                    ? level.activeClasses
+                                    : "bg-white border-gray-200 text-gray-700 hover:bg-gray-100"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  name={level.key}
+                                  checked={isChecked}
+                                  onChange={handleChange}
+                                  className="h-4 w-4 text-[#F15A24] focus:ring-[#F15A24] border-gray-300 rounded"
+                                />
+                                <span
+                                  className={`h-2 w-2 rounded-full hidden sm:inline-block ${level.dotClass}`}
+                                />
+                                <span>{level.label}</span>
+                              </label>
+                            );
+                          })}
                         </div>
                       </div>
+
+                      <InputField
+                        label="Satuan"
+                        name="prasarana.satuan"
+                        value={currentPrasarana.satuan}
+                        onChange={handleChange}
+                      />
                     </div>
 
-                    <InputField
-                      label="Satuan"
-                      name="prasarana.satuan"
-                      value={currentPrasarana.satuan}
-                      onChange={handleChange}
-                    />
-                    {currentPrasarana.kerusakan.berat && (
-                      <>
-                        <InputField
-                          label="Data Kerusakan Berat"
-                          name="dataBerat"
-                          value={currentPrasarana.dataKerusakan.berat}
-                          onChange={handleChange}
-                        />
-                        <InputField
-                          label="Nilai Kerusakan Berat (Rp)"
-                          name="nilaiBerat"
-                          value={formattedValues.nilaiBerat}
-                          onChange={handleChange}
-                        />
-                      </>
-                    )}
+                    {(currentPrasarana.kerusakan.berat ||
+                      currentPrasarana.kerusakan.sedang ||
+                      currentPrasarana.kerusakan.ringan) && (
+                      <div className="space-y-3 pt-1">
+                        {currentPrasarana.kerusakan.berat && (
+                          <div className="bg-white rounded-xl border border-red-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <InputField
+                              label="Data Kerusakan Berat"
+                              name="dataBerat"
+                              value={currentPrasarana.dataKerusakan.berat}
+                              onChange={handleChange}
+                            />
+                            <InputField
+                              label="Nilai Kerusakan Berat (Rp)"
+                              name="nilaiBerat"
+                              value={formattedValues.nilaiBerat}
+                              onChange={handleChange}
+                            />
+                          </div>
+                        )}
 
-                    {currentPrasarana.kerusakan.sedang && (
-                      <>
-                        <InputField
-                          label="Data Kerusakan Sedang"
-                          name="dataSedang"
-                          value={currentPrasarana.dataKerusakan.sedang}
-                          onChange={handleChange}
-                        />
-                        <InputField
-                          label="Nilai Kerusakan Sedang (Rp)"
-                          name="nilaiSedang"
-                          value={formattedValues.nilaiSedang}
-                          onChange={handleChange}
-                        />
-                      </>
-                    )}
+                        {currentPrasarana.kerusakan.sedang && (
+                          <div className="bg-white rounded-xl border border-amber-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <InputField
+                              label="Data Kerusakan Sedang"
+                              name="dataSedang"
+                              value={currentPrasarana.dataKerusakan.sedang}
+                              onChange={handleChange}
+                            />
+                            <InputField
+                              label="Nilai Kerusakan Sedang (Rp)"
+                              name="nilaiSedang"
+                              value={formattedValues.nilaiSedang}
+                              onChange={handleChange}
+                            />
+                          </div>
+                        )}
 
-                    {currentPrasarana.kerusakan.ringan && (
-                      <>
-                        <InputField
-                          label="Data Kerusakan Ringan"
-                          name="dataRingan"
-                          value={currentPrasarana.dataKerusakan.ringan}
-                          onChange={handleChange}
-                        />
-                        <InputField
-                          label="Nilai Kerusakan Ringan (Rp)"
-                          name="nilaiRingan"
-                          value={formattedValues.nilaiRingan}
-                          onChange={handleChange}
-                        />
-                      </>
+                        {currentPrasarana.kerusakan.ringan && (
+                          <div className="bg-white rounded-xl border border-emerald-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <InputField
+                              label="Data Kerusakan Ringan"
+                              name="dataRingan"
+                              value={currentPrasarana.dataKerusakan.ringan}
+                              onChange={handleChange}
+                            />
+                            <InputField
+                              label="Nilai Kerusakan Ringan (Rp)"
+                              name="nilaiRingan"
+                              value={formattedValues.nilaiRingan}
+                              onChange={handleChange}
+                            />
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
-                </div>
 
-                {/* Detail Barang for Current Prasarana */}
-                <div className="mt-6">
-                  <h4 className="text-md font-medium text-gray-700 mb-3">
-                    Detail Barang
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <InputField
-                      label="Luas/Jumlah Rata-Rata"
-                      name="prasarana.luasRataRata"
-                      type="number"
-                      value={currentPrasarana.luasRataRata}
-                      onChange={handleChange}
-                    />
-                    <InputField
-                      label="Harga Satuan"
-                      name="prasarana.hargaSatuan"
-                      type="number"
-                      value={currentPrasarana.hargaSatuan}
-                      onChange={handleChange}
-                    />
-                  </div>
-                </div>
+                  {/* Detail Barang & Estimasi */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div className="bg-gray-50/70 rounded-xl border border-gray-200/80 p-4 sm:p-5 space-y-4">
+                      <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
+                        Detail Barang
+                      </h3>
+                      <InputField
+                        label="Luas/Jumlah Rata-Rata"
+                        name="prasarana.luasRataRata"
+                        type="number"
+                        value={currentPrasarana.luasRataRata}
+                        onChange={handleChange}
+                      />
+                      <InputField
+                        label="Harga Satuan"
+                        name="prasarana.hargaSatuan"
+                        type="number"
+                        value={currentPrasarana.hargaSatuan}
+                        onChange={handleChange}
+                      />
+                    </div>
 
-                {/* Perkiraan Kerusakan & Kerugian for Current Prasarana */}
-                <div className="mt-6">
-                  <h4 className="text-md font-medium text-gray-700 mb-3">
-                    Perkiraan Kerusakan & Kerugian
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <InputField
-                      label="Perkiraan Kerusakan (Rp)"
-                      name="perkiraanKerusakan"
-                      value={formattedValues.perkiraanKerusakan}
-                      readOnly
-                    />
-                    <InputField
-                      label="Perkiraan Kerugian (Rp)"
-                      name="perkiraanKerugian"
-                      value={formattedValues.perkiraanKerugian}
-                      onChange={handleChange}
-                    />
-                    <div className="md:col-span-2">
+                    <div className="bg-orange-50/40 rounded-xl border border-orange-200/80 p-4 sm:p-5 space-y-4">
+                      <h3 className="text-sm font-bold text-[#F15A24] uppercase tracking-wider">
+                        Perkiraan Kerusakan & Kerugian
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <InputField
+                          label="Perkiraan Kerusakan (Rp)"
+                          name="perkiraanKerusakan"
+                          value={formattedValues.perkiraanKerusakan}
+                          readOnly
+                        />
+                        <InputField
+                          label="Perkiraan Kerugian (Rp)"
+                          name="perkiraanKerugian"
+                          value={formattedValues.perkiraanKerugian}
+                          onChange={handleChange}
+                        />
+                      </div>
                       <InputField
                         label="Total Kerusakan dan Kerugian (Rp)"
                         name="totalKerusakanDanKerugian"
@@ -1199,56 +1432,63 @@ export default function Edit() {
                           currentPrasarana.totalKerusakanDanKerugian.toString()
                         )}
                         disabled
+                        highlight
                       />
                     </div>
                   </div>
-                </div>
 
-                {/* Keterangan for Current Prasarana */}
-                <div className="mt-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Keterangan
-                  </label>
-                  <textarea
-                    name="prasarana.keterangan"
-                    value={currentPrasarana.keterangan}
-                    onChange={(e) => handleChange(e)}
-                    rows={3}
-                    className="w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                    placeholder="Masukkan keterangan tambahan..."
-                  />
-                </div>
+                  {/* Keterangan */}
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+                      Keterangan
+                    </label>
+                    <textarea
+                      name="prasarana.keterangan"
+                      value={currentPrasarana.keterangan}
+                      onChange={(e) => handleChange(e)}
+                      rows={3}
+                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#F15A24] focus:border-transparent transition-all"
+                      placeholder="Masukkan keterangan tambahan..."
+                    />
+                  </div>
 
-                {/* Image Upload Section */}
-                <div className="mt-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Gambar (boleh lebih dari satu)
-                  </label>
-                  <div className="flex items-center justify-center w-full">
-                    <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100">
-                      <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                        <svg
-                          className="w-8 h-8 mb-4 text-gray-500"
-                          aria-hidden="true"
-                          xmlns="http://www.w3.org/2000/svg"
-                          fill="none"
-                          viewBox="0 0 20 16"
-                        >
-                          <path
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M13 13h3a3 3 0 0 0 0-6h-.025A5.56 5.56 0 0 0 16 6.5 5.5 5.5 0 0 0 5.207 5.021C5.137 5.017 5.071 5 5 5a4 4 0 0 0 0 8h2.167M10 15V6m0 0L8 8m2-2 2 2"
-                          />
-                        </svg>
-                        <p className="mb-2 text-sm text-gray-500">
-                          <span className="font-semibold">
-                            Klik untuk upload
-                          </span>
+                  {/* Image Upload Section */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-sm font-semibold text-gray-700">
+                        Dokumentasi Foto (boleh lebih dari satu)
+                      </label>
+                      {imagePreviews.length > 0 && (
+                        <span className="text-xs font-semibold text-[#F15A24]">
+                          {imagePreviews.length} foto
+                        </span>
+                      )}
+                    </div>
+
+                    <label className="flex flex-col items-center justify-center w-full h-36 border-2 border-orange-200 border-dashed rounded-2xl cursor-pointer bg-orange-50/25 hover:bg-orange-50/60 hover:border-[#F15A24] transition-all">
+                      <div className="flex flex-col items-center justify-center px-4 text-center">
+                        <div className="h-10 w-10 rounded-xl bg-orange-100 text-[#F15A24] flex items-center justify-center mb-2">
+                          <svg
+                            className="w-5 h-5"
+                            aria-hidden="true"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 20 16"
+                          >
+                            <path
+                              stroke="currentColor"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="2"
+                              d="M13 13h3a3 3 0 0 0 0-6h-.025A5.56 5.56 0 0 0 16 6.5 5.5 5.5 0 0 0 5.207 5.021C5.137 5.017 5.071 5 5 5a4 4 0 0 0 0 8h2.167M10 15V6m0 0L8 8m2-2 2 2"
+                            />
+                          </svg>
+                        </div>
+                        <p className="text-sm font-semibold text-gray-700">
+                          Klik untuk unggah foto tambahan
                         </p>
-                        <p className="text-xs text-gray-500">
-                          PNG, JPG, JPEG (MAX. 1MB)
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          PNG, JPG, JPEG • Maksimal 1MB per file
                         </p>
                       </div>
                       <input
@@ -1260,91 +1500,125 @@ export default function Edit() {
                         className="hidden"
                       />
                     </label>
+
+                    {imagePreviews.length > 0 && (
+                      <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        {imagePreviews.map((preview, idx) => (
+                          <div
+                            key={idx}
+                            className="relative group rounded-xl overflow-hidden border border-gray-200 bg-gray-100 shadow-sm"
+                          >
+                            <img
+                              src={preview.url}
+                              alt={`preview-${idx}`}
+                              className="w-full h-32 object-cover"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src =
+                                  "https://via.placeholder.com/150";
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeImage(idx)}
+                              aria-label="Hapus foto"
+                              className="absolute top-2 right-2 bg-red-600 hover:bg-red-700 text-white rounded-full p-1 shadow-md transition-colors"
+                            >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                className="h-3.5 w-3.5"
+                                viewBox="0 0 20 20"
+                                fill="currentColor"
+                              >
+                                <path
+                                  fillRule="evenodd"
+                                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                                  clipRule="evenodd"
+                                />
+                              </svg>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  {imagePreviews.length > 0 && (
-                    <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                      {imagePreviews.map((preview, idx) => (
-                        <div key={idx} className="relative group">
-                          <img
-                            src={preview.url}
-                            alt={`preview-${idx}`}
-                            className="w-full h-32 object-cover rounded-lg"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).src =
-                                "https://via.placeholder.com/150";
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeImage(idx)}
-                            className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1"
-                          >
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              className="h-4 w-4"
-                              viewBox="0 0 20 20"
-                              fill="currentColor"
-                            >
-                              <path
-                                fillRule="evenodd"
-                                d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                                clipRule="evenodd"
-                              />
-                            </svg>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <div className="pt-3 border-t border-gray-100 flex justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={cancelEdit}
+                      className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 text-sm font-semibold transition-colors"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={addOrUpdatePrasarana}
+                      className="px-5 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors shadow-sm"
+                    >
+                      {editingIndex >= data.prasaranaItems.length
+                        ? "Tambahkan"
+                        : "Update Prasarana"}
+                    </button>
+                  </div>
                 </div>
+              </section>
+            )}
 
-                <div className="flex justify-end space-x-4">
+            {/* Form Actions */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200/90 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="text-xs sm:text-sm text-gray-500">
+                Total{" "}
+                <span className="font-bold text-gray-800">
+                  {data.prasaranaItems.length}
+                </span>{" "}
+                item prasarana pada laporan revisi ini.
+              </div>
+
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <Link to="/dashboard" className="flex-1 sm:flex-initial">
                   <button
                     type="button"
-                    onClick={cancelEdit}
-                    className="mt-2 px-4 py-2 rounded-md bg-gray-500 text-white hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors"
+                    className="w-full px-5 py-2.5 border border-gray-300 rounded-xl shadow-sm text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 transition-colors"
                   >
-                    Batal
+                    Kembali
                   </button>
-                  <button
-                    type="button"
-                    onClick={addOrUpdatePrasarana}
-                    className="mt-2 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
-                  >
-                    {editingIndex === -1 ? "Tambah" : "Update"}
-                  </button>
-                </div>
+                </Link>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-6 py-2.5 border border-transparent rounded-xl shadow-md shadow-orange-500/20 text-sm font-semibold bg-[#F15A24] text-white hover:bg-orange-600 disabled:opacity-60 transition-all"
+                >
+                  {isSubmitting && (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-r-transparent" />
+                  )}
+                  {isSubmitting ? "Memperbarui..." : "Update Laporan"}
+                </button>
               </div>
             </div>
-          )}
-        </div>
+          </form>
+        )}
       </div>
-
-      {/* Form Actions */}
-      <div className="mt-8 pt-6 border-t border-gray-200 flex justify-end space-x-4">
-        <Link to="/dashboard">
-          <button
-            type="button"
-            className="px-6 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
-          >
-            Kembali
-          </button>
-        </Link>
-        <button
-          type="submit"
-          className="px-6 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium bg-[#F15A24] text-white hover:bg-orange-600"
-        >
-          Update Laporan
-        </button>
-      </div>
-    </form>
+    </div>
   );
 }
 
-const SectionHeader = ({ title }: { title: string }) => (
-  <div className="flex items-center border-b border-gray-200 pb-3 mb-6">
-    <h2 className="text-lg font-semibold text-gray-800">{title}</h2>
+const SectionHeader = ({
+  step,
+  title,
+  subtitle,
+}: {
+  step: number;
+  title: string;
+  subtitle?: string;
+}) => (
+  <div className="px-5 sm:px-6 py-4 border-b border-gray-100 bg-gray-50/70 flex items-center gap-3">
+    <div className="h-8 w-8 rounded-lg bg-[#F15A24] text-white text-sm font-bold flex items-center justify-center shrink-0 shadow-sm">
+      {step}
+    </div>
+    <div>
+      <h2 className="text-base sm:text-lg font-bold text-gray-900">{title}</h2>
+      {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+    </div>
   </div>
 );
 
@@ -1357,11 +1631,12 @@ const InputField = ({
   disabled = false,
   readOnly = false,
   placeholder = "",
+  highlight = false,
 }: InputFieldProps) => (
-  <div className="mb-4">
+  <div>
     <label
       htmlFor={name}
-      className="block text-sm font-medium text-gray-700 mb-2"
+      className="block text-sm font-semibold text-gray-700 mb-1.5"
     >
       {label}
     </label>
@@ -1374,9 +1649,15 @@ const InputField = ({
       disabled={disabled}
       readOnly={readOnly}
       placeholder={placeholder}
-      className={`w-full border border-gray-300 rounded-md px-4 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all ${
-        disabled ? "bg-gray-100 text-gray-500" : ""
-      } ${readOnly ? "bg-gray-50 cursor-not-allowed" : ""}`}
+      className={`w-full border rounded-xl px-3.5 py-2.5 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-[#F15A24] focus:border-transparent ${
+        highlight
+          ? "bg-orange-100/70 border-orange-300 font-bold text-gray-900"
+          : disabled
+          ? "bg-gray-100 border-gray-200 text-gray-600 font-medium cursor-not-allowed"
+          : readOnly
+          ? "bg-gray-50 border-gray-300 text-gray-700 cursor-not-allowed"
+          : "bg-white border-gray-300 text-gray-900"
+      }`}
     />
   </div>
 );
